@@ -1705,3 +1705,24 @@ belongs on a hosted runner. They are run locally before a release and are what
 the acceptance decision rests on. macOS and Windows run no model test at all —
 their job is to catch platform breakage in the build, and model behaviour does
 not vary by host.
+
+## Optional 58x JPEGDEC
+
+Make `libturbojpeg` available to pkg-config before configuring QEMU
+for JPEGDEC. With that build, run
+`SIFLI_QTEST_JPEGDEC=present bash notes/qtest-sifli.sh 58x`: item 19i
+must exercise RGB565 output, row padding, interrupt acknowledgement
+and invalid DMA inputs. For a build configured without the library,
+run `SIFLI_QTEST_JPEGDEC=absent bash notes/qtest-sifli.sh 58x`: item 19i
+must confirm that the device type is absent. Point `SIFLI_QEMU_BUILD`
+at the matching build directory for each run. Requiring `present`
+with the build lacking the library must fail, not skip.
+
+The default expectation (`auto`) skips item 19i only when the QOM
+probe reports that the type is not registered.
+
+For firmware coverage use the SDK's `example/jpeg_dec` on
+`sf32lb58-lcd_n16r32n1_dpi`. With `-trace enable=sifli_jpegdec_run`,
+expect `ok=1` followed by `Lcd info w:` on the console. For Watch V9
+select `CONFIG_LV_USE_SIFLI_JPEGD=y` in the test configuration and check
+the Simple face against a board capture, not just the completion IRQ.

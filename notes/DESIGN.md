@@ -3039,3 +3039,44 @@ A series is done when the 52x regression still passes unchanged, the new
 series' qtest passes, and the real-board firmware draws the expected pixels.
 qtest proves the write path only; it is not acceptance.
 
+
+## SF32LB58x standalone JPEGDEC
+
+The 58x SDK programs its independent decoder at `0x4008a000` (HCPU IRQ
+106), not the EPIC JPEG input path. SWREG12 and SWREG5 identify the
+aligned entropy stream and bit offset. For a contiguous baseline JPEG,
+look back at most 128 KiB in memory for a SOI whose first SOS ends at
+that byte. This cannot recover split headers or separate scan buffers.
+
+The synchronous model decodes YCbCr planes and uses the PP coefficients
+in SWREG69–71 and range in SWREG79. Clamp luma at black before applying
+the Q8 matrix and truncate before RGB565 packing. Using host JPEG RGB
+conversion instead changes the dark Watch V9 background. SWREG66 holds
+the destination and SWREG92 the pixel stride. Unsupported modes such as
+standalone YUV and scaling are outside this model. Timing, bus contention
+and LCD underrun are not simulated.
+
+### Build selection and verification
+
+The 58x machine selects `SIFLI_JPEGDEC`, as it does for the other
+SiFli display IPs. Meson includes the model only if the IP is selected
+and pkg-config provides `libturbojpeg`. A build without the host library
+must still start the 58x machine without JPEGDEC; the machine checks
+that the QOM type exists before creating it. The SDK and guest-visible
+hardware contract are unchanged.
+
+Item 19i should check QOM type registration rather than trace-event
+availability: the display trace table is generated independently of
+whether the model is linked. Allow the check to require presence or
+absence explicitly, so a build intended to include JPEGDEC cannot turn
+a missing model into a skip. Run 58x qtest with both build variants:
+the enabled build must run the RGB565, pitch, acknowledgement and bad
+DMA checks; the disabled build must confirm absence and keep running
+other 58x checks. Requiring presence with the disabled build must fail.
+Run the unchanged 52x qtest as a regression.
+
+The firmware check remains `example/jpeg_dec`: in its `project/`
+directory, run `scons --board=sf32lb58-lcd_n16r32n1_dpi` in the SDK
+environment. The decoder trace should show `ok=1` and the firmware
+console should reach `Lcd info w:`. The qtest checks do not replace
+real-firmware or board pixel acceptance.

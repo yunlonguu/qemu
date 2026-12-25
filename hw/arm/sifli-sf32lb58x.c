@@ -772,6 +772,11 @@ static void sifli_sf32lb58x_init(MachineState *machine)
                            qdev_get_gpio_in(armv7m, c->irq));
     }
 
+    if (object_class_by_name("sifli-jpegdec")) {
+        sysbus_create_simple("sifli-jpegdec", SF32LB58X_JPEGDEC_BASE,
+                             qdev_get_gpio_in(armv7m, SF32LB58X_IRQ_JPEGDEC));
+    }
+
     /*
      * The two graphics accelerators. Neither is touched during boot -- the
      * EPIC driver only memsets its handle in an INIT_PRE_APP_EXPORT hook, and

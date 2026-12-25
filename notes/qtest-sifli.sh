@@ -36,7 +36,8 @@
 # Usage: bash notes/qtest-sifli.sh [52x|56x|57x|58x|all]
 #
 # Environment overrides:
-#   SIFLI_QEMU_BUILD  build directory (defaults to ~/build-sifli)
+#   SIFLI_QEMU_BUILD    build directory (defaults to ~/build-sifli)
+#   SIFLI_QTEST_JPEGDEC 58x JPEGDEC expectation: auto (default), present, absent
 
 set -u
 
@@ -3007,6 +3008,113 @@ for what in "EZIP interrupt drops at HCPU (line 0)" "EZIP interrupt drops at ACP
     fi
     n=$((n + 1))
 done
+
+# Trace events can be listed even when the device is not linked in.
+local jpegdec_expect=${SIFLI_QTEST_JPEGDEC:-auto} jpegdec_qom jpegdec_state
+case "$jpegdec_expect" in
+    auto|present|absent) ;;
+    *)
+        echo "[FAIL] [19i] invalid SIFLI_QTEST_JPEGDEC: $jpegdec_expect"
+        FAILED=$((FAILED + 1))
+        return
+        ;;
+esac
+if ! jpegdec_qom=$(printf '%s\n' \
+        '{"execute":"qmp_capabilities"}' \
+        '{"execute":"qom-list-types","arguments":{"implements":"sifli-jpegdec"},"id":"jpegdec"}' \
+        '{"execute":"quit"}' \
+        | timeout 10 "$QEMU" -M sf32lb58x -accel qtest -display none \
+              -serial none -qmp stdio); then
+    echo "[FAIL] [19i] JPEGDEC QOM probe failed"
+    FAILED=$((FAILED + 1))
+    return
+fi
+if ! jpegdec_qom=$(grep -E '"id"[[:space:]]*:[[:space:]]*"jpegdec"' <<< "$jpegdec_qom"); then
+    echo "[FAIL] [19i] no JPEGDEC QOM probe reply"
+    FAILED=$((FAILED + 1))
+    return
+fi
+if grep -Eq '"name"[[:space:]]*:[[:space:]]*"sifli-jpegdec"' <<< "$jpegdec_qom"; then
+    jpegdec_state=present
+elif grep -Eq '"return"[[:space:]]*:[[:space:]]*\[[[:space:]]*\]' <<< "$jpegdec_qom"; then
+    jpegdec_state=absent
+else
+    echo "[FAIL] [19i] unexpected JPEGDEC QOM probe reply: $jpegdec_qom"
+    FAILED=$((FAILED + 1))
+    return
+fi
+if [ "$jpegdec_expect" != auto ] && [ "$jpegdec_state" != "$jpegdec_expect" ]; then
+    echo "[FAIL] [19i] expected JPEGDEC $jpegdec_expect, got $jpegdec_state"
+    FAILED=$((FAILED + 1))
+    return
+fi
+
+# One solid 16x16 baseline MCU, RGB (220,30,80), quality 91, 4:2:0.
+# The scan starts at byte 281: aligned offset 280 plus eight bits.
+if [ "$jpegdec_state" = present ]; then
+    echo "[19i] 58x JPEGDEC: pipeline, pitch and invalid stream"
+    local jpeg
+    jpeg=ffd8ffe000104a46494600010100000100010000ffdb00430003020203020203
+    jpeg+=030203030303030407050404040409060705070a090b0b0a090a0a0c0d110e0c
+    jpeg+=0c100c0a0a0e140f1011121313130b0e141614121611121312ffdb0043010303
+    jpeg+=0304040408050508120c0a0c1212121212121212121212121212121212121212
+    jpeg+=121212121212121212121212121212121212121212121212121212121212ffc0
+    jpeg+=0011080010001003012200021101031101ffc400150001010000000000000000
+    jpeg+=0000000000000007ffc40014100100000000000000000000000000000000ffc4
+    jpeg+=001501010100000000000000000000000000000508ffc4001411010000000000
+    jpeg+=0000000000000000000000ffda000c03010002110311003f0091003179bfffd9
+    out=$(printf '%s\n' \
+        "write 0x20002000 288 0x$jpeg" \
+        'writel 0x20004020 0x12345678' \
+        'writel 0x4008a00c 0x3000c000' \
+        'writel 0x4008a014 0x20000000' \
+        'writel 0x4008a018 8' \
+        'writel 0x4008a030 0x20002118' \
+        'writel 0x4008a0f0 2' \
+        'writel 0x4008a108 0x20004000' \
+        'writel 0x4008a114 0x04a92aa5' \
+        'writel 0x4008a118 0x06434199' \
+        'writel 0x4008a11c 0x204' \
+        'writel 0x4008a13c 0x10140000' \
+        'writel 0x4008a148 0xf800f800' \
+        'writel 0x4008a14c 0x07e007e0' \
+        'writel 0x4008a150 0x001f001f' \
+        'writel 0x4008a154 0x20080104' \
+        'writel 0x4008a170 24' \
+        'writel 0x4008a004 1' \
+        'readl 0x4008a004' \
+        'readl 0x20004000' \
+        'readl 0x20004020' \
+        'readl 0x200042ec' \
+        'writel 0x4008a004 0x1100' \
+        'readl 0x4008a004' \
+        'writel 0x4008a030 0x20002118' \
+        'writel 0x60ffffe0 0xcafef00d' \
+        'writel 0x4008a108 0x60ffffe0' \
+        'writel 0x4008a004 1' \
+        'readl 0x4008a004' \
+        'readl 0x60ffffe0' \
+        'writel 0x4008a108 0x20004000' \
+        'writel 0x4008a018 1' \
+        'writel 0x4008a004 1' \
+        'readl 0x4008a004' \
+      | qtest_run "$QTEST_TIMEOUT" sf32lb58x -display none -serial none \
+            -accel qtest)
+    vals=$(echo "$out" | grep '^OK 0x')
+    i=0
+    check 0x1100 "JPEGDEC ready and interrupt pending"
+    check 0xe889e889 "JPEGDEC limited-range RGB565"
+    check 0x12345678 "JPEGDEC preserves row padding"
+    check 0xe889e889 "JPEGDEC last pair at 24-pixel pitch"
+    check 0x1000 "JPEGDEC interrupt acknowledged"
+    check 0x10100 "JPEGDEC rejects output past PSRAM"
+    check 0xcafef00d "JPEGDEC leaves partial output untouched"
+    check 0x10100 "JPEGDEC rejects empty scan"
+elif [ "$jpegdec_expect" = absent ]; then
+    echo "[PASS] [19i] 58x JPEGDEC absent as expected"
+else
+    echo "[SKIP] [19i] 58x JPEGDEC not built"
+fi
 }
 
 case "$SERIES" in

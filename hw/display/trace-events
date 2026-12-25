@@ -226,3 +226,5 @@ apple_gfx_iosfc_unmap_memory(void *a, void *b, void *c, void *d, void *e, void *
 apple_gfx_iosfc_unmap_memory_region(void* mem, void *region) "unmapping @ %p from memory region %p"
 apple_gfx_iosfc_raise_irq(uint32_t vector) "vector=0x%x"
 
+# sifli-jpegdec.c
+sifli_jpegdec_run(uint32_t src, uint32_t len, uint32_t dst, uint32_t pp, bool ok) "src=0x%08x len=0x%x dst=0x%08x pp=0x%08x ok=%d"

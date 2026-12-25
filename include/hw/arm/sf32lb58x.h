@@ -131,6 +131,7 @@
 #define SF32LB58X_I2C6_BASE         0x5000d000ULL
 #define SF32LB58X_I2C7_BASE         0x5000e000ULL
 #define SF32LB58X_LCDC1_BASE        0x40008000ULL
+#define SF32LB58X_JPEGDEC_BASE      0x4008a000ULL
 #define SF32LB58X_EZIP1_BASE        0x40006000ULL
 #define SF32LB58X_EPIC_BASE         0x40007000ULL
 #define SF32LB58X_MPI1_BASE         0x40081000ULL
@@ -296,6 +297,7 @@ extern const unsigned sf32lb58x_num_i2cs;
 #define SF32LB58X_IRQ_MPI3          87
 #define SF32LB58X_IRQ_MPI5          36
 #define SF32LB58X_IRQ_EZIP          89
+#define SF32LB58X_IRQ_JPEGDEC       106
 
 /*
  * Number of NVIC external interrupt lines. The highest line this series

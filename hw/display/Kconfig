@@ -156,6 +156,9 @@ config SIFLI_EPIC
 config SIFLI_EZIP
     bool
 
+config SIFLI_JPEGDEC
+    bool
+
 config SIFLI_LCDC
     bool
     depends on PIXMAN
